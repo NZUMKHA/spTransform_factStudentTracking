@@ -1,0 +1,1661 @@
+CREATE PROCEDURE [stage].[spTransform_factStudentTracking_BACKUP_20250731] @DETL_ProcessLogID INT, @DETL_PackageLogID INT, @DETL_DataFlowLogID INT, @DETL_LastTouchedBY VARCHAR(100)  
+AS  
+  
+/**********************************************************************************************************************  
+  
+Author:   m.kannangara  
+Date:   13/09/2018  
+Version:  1.0  
+Description: This proc loads the data for the Student Tracking  
+  
+Test extract:  
+exec [stage].[spTransform_factStudentTracking] 1,1,1,'Test'  
+select count(*) from [stage].[spTransform_factStudentTracking]   
+   
+***********************************************************************************************************************/  
+  
+  
+SET NOCOUNT ON  
+  
+DECLARE @ErrorMsg VARCHAR(MAX)  
+  
+ BEGIN TRY  
+  
+ --  Clear out Transform table  
+   
+ TRUNCATE TABLE stage.Transform_factStudentTracking  
+  
+  
+  CREATE TABLE #Transform_factStudentTrackingTemp(  
+   [StudentID] [int],  
+   [MentorID] [int],  
+   [Term] [int],  
+   [Year] [char](4),  
+   --[Housecode] [varchar](10),  
+   [FileTypeCode] [varchar](50),  
+   [NormalYearLevel] [int],  
+   [ClassCode] [varchar](15),  
+   [Subject] [varchar](100),  
+   [Department] [varchar](100),  
+   [GradeValue] decimal(8,2),  
+   [Grade] [varchar](10),  
+   [DETL_StudentSurrogateKey] [int],  
+   [DETL_MentorSurrogateKey] [int],  
+   [DETL_FileTermDateSurrogateKey] [int],  
+   [DETL_AssessmentDateSurrogateKey] [int],  
+   --[DETL_HouseSurrogateKey] [int],  
+   [DETL_FileTypeSurrogateKey] [int],  
+   [DETL_ClassSurrogateKey] [int],  
+   [DETL_AssessmentTypeSurrogateKey] [int]  
+   --TermAverage DECIMAL (8,4),   
+   --ExamAverage DECIMAL (8,4)  
+     
+  )  
+      
+     
+  INSERT INTO #Transform_factStudentTrackingTemp  
+  
+  SELECT ds.StudentID    
+    ,mentor.[StaffID] AS MentorID  
+      --,isnull(dt.[Term],-1) AS Term  
+    ,CONVERT(INT,SUBSTRING(a.AssessmentTerm,6,1)) AS Term  
+    ,isnull(dt.[Year],-1) AS Year  
+    --,h.[HouseCode]  
+    ,ft.[FileTypeCode]  
+    ,cl.[NormalYearLevel]  
+    ,cl.ClassCode  
+    ,cl.[Subject]  
+    ,cl.Department  
+  
+    ,GradeValue =   
+      CONVERT(DECIMAL(8,2),AVG(CONVERT(DECIMAL(8,4), CASE WHEN g.GradeType = 'CAM' THEN   
+        CASE q.[QualificationName]   
+           WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+           WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+           WHEN 'A2' THEN   
+           CASE WHEN cl.ClassCode = '13.FMA.A2a'   
+            THEN CASE G.GradeCode  
+             WHEN 'A*' THEN 95  
+             WHEN 'A' THEN 90  
+             WHEN 'B' THEN 80  
+             WHEN 'C' THEN 60  
+             WHEN 'D' THEN 50  
+             WHEN 'E' THEN 40  
+             WHEN 'U' THEN 30  
+  
+             END   
+            ELSE  
+            ISNULL(g.A2GradeValue,0)   
+            END  
+  
+  
+        END  
+       WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0)   
+       END)))  
+     
+       
+    ,Grade =       
+      CASE   
+       WHEN MIN(q.[QualificationName])  = 'IGCSE' THEN   
+          CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'A*'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 82 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 74 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 66 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 58 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 50 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 42 THEN 'F'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 34 THEN 'G'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+  
+           END  
+  
+  
+        WHEN MIN(q.[QualificationName])  = 'AS' THEN   
+           CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 88 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 76 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 64 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 52 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 40 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+                 
+           END  
+       WHEN MIN(q.[QualificationName])  = 'A2' THEN   
+  
+        CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'A*'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 80 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 70 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 60 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 50 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 40 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+                 
+           END  
+          
+       WHEN MIN(q.[QualificationName])  LIKE '%NCEA%' THEN   
+  
+         CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'E(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 84 THEN 'E(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 78 THEN 'E(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 72 THEN 'M(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 66 THEN 'M(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 60 THEN 'M(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 54 THEN 'A(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 48 THEN 'A(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 42 THEN 'A(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 36 THEN 'N(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 30 THEN 'N(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'N(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+  
+          END  
+          
+       END  
+  
+    --,GradeRank = ROW_NUMBER ( ) OVER (PARTITION BY dt.[Year], a.AssessmentTerm, s.StudentID ORDER BY   
+    --             AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+    --             CASE q.[QualificationName]   
+    --                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+    --                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+    --                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+    --             END  
+    --             WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+    --              ISNULL(g.NCEAGradeValue,0)   
+    --             END) DESC)   
+  
+    
+   ,ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_MentorSurrogateKey),-1) AS DETL_MentorSurrogateKey  
+   ,ISNULL(dt.DETL_FileTermSurrogateKey,-1) AS DETL_DateSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_AssessmentDateSurrogateKey), -1) AS DETL_AssessmentDateSurrogateKey  
+   --,ISNULL(sa.DETL_HouseSurrogateKey,-1) AS DETL_HouseSurrogateKey  
+   ,ISNULL(sa.DETL_FileTypeSurrogateKey,-1) AS DETL_FileTypeSurrogateKey  
+   ,ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+   ,ISNULL(MAX(a.DETL_AssessmentTypeSurrogateKey),-1) AS DETL_AssessmentTypeSurrogateKey  
+   --,@DETL_ProcessLogID, @DETL_PackageLogID, @DETL_DataFlowLogID, @DETL_LastTouchedBY, 0  
+   --,TermAverage =AVG(CASE WHEN a.AssessmentCategoryName NOT LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+   --,ExamAverage = AVG(CASE WHEN a.AssessmentCategoryName LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] ds   
+  ON ds.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+   --AND sa.DETL_AssessmentDateSurrogateKey >= ds.DETL_ValidFromDateTime   
+   --AND sa.DETL_AssessmentDateSurrogateKey <= ISNULL(ds.DETL_ValidToDateTime,21000101)  
+  
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+    
+  JOIN [DDS].[dimStaff] mentor  
+  ON mentor.[DETL_StaffSurrogateKey] = sa.DETL_MentorSurrogateKey  
+     
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+  JOIN [DDS].[dimQualification] q  
+  ON q.DETL_QualificationSurrogateKey = sa.DETL_QualificationSurrogateKey  
+     
+  --JOIN [DDS].[dimHouse] h  
+  --ON h.DETL_HouseSurrogateKey = sa.DETL_HouseSurrogateKey  
+    
+  INNER JOIN dds.vDimFileTerm dt ON sa.DETL_FileTermDateSurrogateKey = dt.DETL_FileTermSurrogateKey   
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+   
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  LEFT JOIN [DDS].[vDimDateAssessmentDate] asd   
+  ON asd.DETL_DateSurrogateKey = sa.DETL_AssessmentDateSurrogateKey  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 1', 'Term 2')  
+  
+  GROUP BY ds.StudentID    
+   ,mentor.[StaffID]  
+     ,dt.[Term]  
+   ,dt.[Year]  
+   --,h.[HouseCode]  
+   ,ft.[FileTypeCode]  
+   ,cl.[NormalYearLevel]  
+   ,cl.ClassCode  
+   ,cl.[subject]  
+   ,cl.Department  
+   ,sa.DETL_StudentSurrogateKey  
+   --,sa.DETL_MentorSurrogateKey  
+   ,dt.DETL_FileTermSurrogateKey  
+   --,sa.DETL_HouseSurrogateKey  
+   ,sa.DETL_FileTypeSurrogateKey  
+   ,sa.DETL_ClassSurrogateKey  
+   --,a.DETL_AssessmentTypeSurrogateKey  
+   ,a.AssessmentTerm  
+  
+     
+  
+  
+  
+  
+   UNION  
+  
+  
+  
+   SELECT ds.StudentID    
+    ,mentor.[StaffID] AS MentorID  
+      --,isnull(dt.[Term],-1) AS Term  
+    --,CONVERT(INT,SUBSTRING(a.AssessmentTerm,6,1)) AS Term  
+    ,3 AS Term  
+    ,isnull(dt.[Year],-1) AS Year  
+    --,h.[HouseCode]  
+    ,ft.[FileTypeCode]  
+    ,cl.[NormalYearLevel]  
+    ,cl.ClassCode  
+    ,cl.[Subject]  
+    ,cl.Department  
+  
+    ,GradeValue =   
+      CONVERT(DECIMAL(8,2),AVG(CONVERT(DECIMAL(8,4), CASE WHEN g.GradeType = 'CAM' THEN   
+        CASE q.[QualificationName]   
+           WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+           WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+           WHEN 'A2' THEN   
+           CASE WHEN cl.ClassCode = '13.FMA.A2a'   
+            THEN CASE G.GradeCode  
+             WHEN 'A*' THEN 95  
+             WHEN 'A' THEN 90  
+             WHEN 'B' THEN 80  
+             WHEN 'C' THEN 60  
+             WHEN 'D' THEN 50  
+             WHEN 'E' THEN 40  
+             WHEN 'U' THEN 30  
+  
+             END   
+            ELSE  
+            ISNULL(g.A2GradeValue,0)   
+            END  
+  
+  
+        END  
+       WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0)   
+       END)))  
+     
+       
+    ,Grade =       
+      CASE   
+       WHEN MIN(q.[QualificationName])  = 'IGCSE' THEN   
+          CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'A*'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 82 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 74 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 66 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 58 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 50 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 42 THEN 'F'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 34 THEN 'G'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+  
+           END  
+  
+  
+        WHEN MIN(q.[QualificationName])  = 'AS' THEN   
+           CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 88 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 76 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 64 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 52 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 40 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+                 
+           END  
+       WHEN MIN(q.[QualificationName])  = 'A2' THEN   
+  
+        CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'A*'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 80 THEN 'A'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 70 THEN 'B'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 60 THEN 'C'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 50 THEN 'D'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 40 THEN 'E'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'U'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+                 
+           END  
+          
+       WHEN MIN(q.[QualificationName])  LIKE '%NCEA%' THEN   
+  
+         CASE WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 90 THEN 'E(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 84 THEN 'E(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 78 THEN 'E(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 72 THEN 'M(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 66 THEN 'M(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 60 THEN 'M(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 54 THEN 'A(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 48 THEN 'A(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 42 THEN 'A(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 36 THEN 'N(H)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) >= 30 THEN 'N(M)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) > 0 THEN 'N(L)'  
+  
+            WHEN AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+            CASE q.[QualificationName]   
+                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+             END  
+            WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+             ISNULL(g.NCEAGradeValue,0)   
+            END) = 0 THEN 'ABS'  
+  
+          END  
+          
+       END  
+  
+    --,GradeRank = ROW_NUMBER ( ) OVER (PARTITION BY dt.[Year], a.AssessmentTerm, s.StudentID ORDER BY   
+    --             AVG(CASE WHEN g.GradeType = 'CAM' THEN   
+    --             CASE q.[QualificationName]   
+    --                WHEN 'IGCSE' THEN ISNULL(g.IGCSEGradeValue,0)   
+    --                WHEN 'AS' THEN ISNULL(g.ASGradeValue,0)   
+    --                WHEN 'A2' THEN ISNULL(g.A2GradeValue,0)   
+    --             END  
+    --             WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+    --              ISNULL(g.NCEAGradeValue,0)   
+    --             END) DESC)   
+  
+    
+   ,ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_MentorSurrogateKey),-1) AS DETL_MentorSurrogateKey  
+   ,ISNULL(dt.DETL_FileTermSurrogateKey,-1) AS DETL_DateSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_AssessmentDateSurrogateKey), -1) AS DETL_AssessmentDateSurrogateKey  
+   --,ISNULL(sa.DETL_HouseSurrogateKey,-1) AS DETL_HouseSurrogateKey  
+   ,ISNULL(sa.DETL_FileTypeSurrogateKey,-1) AS DETL_FileTypeSurrogateKey  
+   ,ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+   ,ISNULL(MAX(a.DETL_AssessmentTypeSurrogateKey),-1) AS DETL_AssessmentTypeSurrogateKey  
+   --,@DETL_ProcessLogID, @DETL_PackageLogID, @DETL_DataFlowLogID, @DETL_LastTouchedBY, 0  
+   --,TermAverage =AVG(CASE WHEN a.AssessmentCategoryName NOT LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+   --,ExamAverage = AVG(CASE WHEN a.AssessmentCategoryName LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] ds   
+  ON ds.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+   --AND sa.DETL_AssessmentDateSurrogateKey >= ds.DETL_ValidFromDateTime   
+   --AND sa.DETL_AssessmentDateSurrogateKey <= ISNULL(ds.DETL_ValidToDateTime,21000101)  
+  
+  
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+    
+  JOIN [DDS].[dimStaff] mentor  
+  ON mentor.[DETL_StaffSurrogateKey] = sa.DETL_MentorSurrogateKey  
+     
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+  JOIN [DDS].[dimQualification] q  
+  ON q.DETL_QualificationSurrogateKey = sa.DETL_QualificationSurrogateKey  
+     
+  --JOIN [DDS].[dimHouse] h  
+  --ON h.DETL_HouseSurrogateKey = sa.DETL_HouseSurrogateKey  
+    
+  INNER JOIN dds.vDimFileTerm dt ON sa.DETL_FileTermDateSurrogateKey = dt.DETL_FileTermSurrogateKey   
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+   
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  LEFT JOIN [DDS].[vDimDateAssessmentDate] asd   
+  ON asd.DETL_DateSurrogateKey = sa.DETL_AssessmentDateSurrogateKey  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 3', 'Term 4')  
+  
+  GROUP BY ds.StudentID    
+   ,mentor.[StaffID]  
+     --,dt.[Term]  
+   ,dt.[Year]  
+   --,h.[HouseCode]  
+   ,ft.[FileTypeCode]  
+   ,cl.[NormalYearLevel]  
+   ,cl.ClassCode  
+   ,cl.[subject]  
+   ,cl.Department  
+   ,sa.DETL_StudentSurrogateKey  
+   --,sa.DETL_MentorSurrogateKey  
+   ,dt.DETL_FileTermSurrogateKey  
+   --,sa.DETL_HouseSurrogateKey  
+   ,sa.DETL_FileTypeSurrogateKey  
+   ,sa.DETL_ClassSurrogateKey  
+   --,a.DETL_AssessmentTypeSurrogateKey  
+   --,a.AssessmentTerm  
+  
+  
+  
+  
+   UNION  
+  
+   SELECT ds.StudentID    
+    ,mentor.[StaffID] AS MentorID  
+      --,isnull(dt.[Term],-1) AS Term  
+    ,CONVERT(INT,SUBSTRING(a.AssessmentTerm,6,1)) AS Term  
+    ,isnull(dt.[Year],-1) AS Year  
+    --,h.[HouseCode]  
+    ,ft.[FileTypeCode]  
+    ,cl.[NormalYearLevel]  
+    ,cl.ClassCode  
+    ,cl.[Subject]  
+    ,cl.Department  
+  
+    ,GradeValue =   
+      CONVERT(DECIMAL(8,2),AVG(CONVERT(DECIMAL(8,4),sa.ResultValue)))  
+     
+       
+    ,Grade =       
+      CASE   
+       WHEN convert(int,AVG(sa.ResultValue)) >= 90 THEN 'A*'  
+       WHEN convert(int,AVG(sa.ResultValue)) >= 80 THEN 'A'  
+       WHEN convert(int,AVG(sa.ResultValue)) >= 70 THEN 'B'  
+       WHEN convert(int,AVG(sa.ResultValue)) >= 60 THEN 'C'  
+       WHEN convert(int,AVG(sa.ResultValue)) >= 50 THEN 'D'  
+       WHEN convert(int,AVG(sa.ResultValue)) >= 40 THEN 'E'  
+       WHEN convert(int,AVG(sa.ResultValue)) > 0 THEN 'U'  
+       WHEN convert(int,AVG(sa.ResultValue)) = 0 THEN 'ABS'  
+         
+      END  
+         
+    
+  
+   ,ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_MentorSurrogateKey),-1) AS DETL_MentorSurrogateKey  
+   ,ISNULL(dt.DETL_FileTermSurrogateKey,-1) AS DETL_DateSurrogateKey  
+   ,ISNULL(MAX(sa.DETL_AssessmentDateSurrogateKey), -1) AS DETL_AssessmentDateSurrogateKey  
+   --,ISNULL(sa.DETL_HouseSurrogateKey,-1) AS DETL_HouseSurrogateKey  
+   ,ISNULL(sa.DETL_FileTypeSurrogateKey,-1) AS DETL_FileTypeSurrogateKey  
+   ,ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+   ,ISNULL(MAX(a.DETL_AssessmentTypeSurrogateKey),-1) AS DETL_AssessmentTypeSurrogateKey  
+   --,@DETL_ProcessLogID, @DETL_PackageLogID, @DETL_DataFlowLogID, @DETL_LastTouchedBY, 0  
+   --,a.AssessmentAbbrev2  
+   --,TermAverage =AVG(CASE WHEN a.AssessmentCategoryName NOT LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+   --,ExamAverage = AVG(CASE WHEN a.AssessmentCategoryName LIKE '%EXAM%' THEN (CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+   --     ISNULL(g.NCEAGradeValue,0) ELSE 0 END) ELSE 0 END)  
+    
+  FROM [DDS].[factStudentAssessment] sa   
+  
+ JOIN  [DDS].[dimStudent] ds   
+  ON ds.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+   --AND sa.DETL_AssessmentDateSurrogateKey >= ds.DETL_ValidFromDateTime   
+   --AND sa.DETL_AssessmentDateSurrogateKey <= ISNULL(ds.DETL_ValidToDateTime,21000101)  
+  
+  
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+    
+  JOIN [DDS].[dimStaff] mentor  
+  ON mentor.[DETL_StaffSurrogateKey] = sa.DETL_MentorSurrogateKey  
+     
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+  JOIN [DDS].[dimQualification] q  
+  ON q.DETL_QualificationSurrogateKey = sa.DETL_QualificationSurrogateKey  
+     
+  --JOIN [DDS].[dimHouse] h  
+  --ON h.DETL_HouseSurrogateKey = sa.DETL_HouseSurrogateKey  
+    
+  INNER JOIN dds.vDimFileTerm dt ON sa.DETL_FileTermDateSurrogateKey = dt.DETL_FileTermSurrogateKey   
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+   
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  LEFT JOIN [DDS].[vDimDateAssessmentDate] asd   
+  ON asd.DETL_DateSurrogateKey = sa.DETL_AssessmentDateSurrogateKey  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     --and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentAbbrev2 IN ('Raw %')  
+    and a.AssessmentSubCategoryName = 'School Assessment'  
+    and dt.[Year] >= 2018 and cl.ClassCode = '13.MAT.sa' and a.AssessmentTerm IN ('Term 1', 'Term 2', 'Term 3', 'Term 4')  
+  
+  GROUP BY ds.StudentID    
+   ,mentor.[StaffID]  
+     ,dt.[Term]  
+   ,dt.[Year]  
+   --,h.[HouseCode]  
+   ,ft.[FileTypeCode]  
+   ,cl.[NormalYearLevel]  
+   ,cl.ClassCode  
+   ,cl.[subject]  
+   ,cl.Department  
+   ,sa.DETL_StudentSurrogateKey  
+   --,sa.DETL_MentorSurrogateKey  
+   ,dt.DETL_FileTermSurrogateKey  
+   --,sa.DETL_HouseSurrogateKey  
+   ,sa.DETL_FileTypeSurrogateKey  
+   ,sa.DETL_ClassSurrogateKey  
+   --,a.DETL_AssessmentTypeSurrogateKey  
+   ,a.AssessmentTerm  
+   --,sa.ResultValue  
+  ,a.AssessmentAbbrev2  
+  
+  
+  
+     
+ INSERT INTO stage.Transform_factStudentTracking  
+  
+   (StudentID  
+    ,MentorID  
+    ,Term  
+    ,Year  
+    --,HouseCode  
+    ,FileTypeCode  
+    ,NormalYearLevel  
+    ,ClassCode  
+    ,Subject  
+    ,Department  
+    ,GradeValue  
+    ,Grade  
+    ,GradeRank  
+    ,DETL_StudentSurrogateKey   
+    ,DETL_MentorSurrogateKey  
+    ,DETL_FileTermDateSurrogateKey  
+    ,DETL_AssessmentDateSurrogateKey  
+    ,DETL_HouseSurrogateKey  
+    ,DETL_FileTypeSurrogateKey   
+    ,DETL_ClassSurrogateKey  
+    ,DETL_AssessmentTypeSurrogateKey  
+    ,DETL_ProcessLogID, DETL_PackageLogID, DETL_DataFlowLogID, DETL_LastTouchedBy, DETL_Processed  
+    ,RankingGradeValue  
+    --,ClassRankingValue  
+  )  
+  
+  
+  SELECT  
+    StudentID  
+    ,MentorID  
+    ,Term  
+    ,Year  
+    --,HouseCode  
+    ,FileTypeCode  
+    ,NormalYearLevel  
+    ,ClassCode  
+    ,Subject  
+    ,Department  
+    ,GradeValue  
+    ,Grade  
+    --,GradeRank  
+    ,ROW_NUMBER() OVER (PARTITION BY Year, Term, StudentID ORDER BY GradeValue DESC)  
+    ,DETL_StudentSurrogateKey   
+    ,DETL_MentorSurrogateKey  
+    ,DETL_FileTermDateSurrogateKey  
+    ,DETL_AssessmentDateSurrogateKey  
+    ,0 AS DETL_HouseSurrogateKey  
+    --,DETL_HouseSurrogateKey  
+    ,DETL_FileTypeSurrogateKey   
+    ,DETL_ClassSurrogateKey  
+    ,DETL_AssessmentTypeSurrogateKey  
+    ,@DETL_ProcessLogID, @DETL_PackageLogID, @DETL_DataFlowLogID, @DETL_LastTouchedBY, 0  
+    ,CASE WHEN Term = 3 THEN (GradeValue * 2) ELSE GradeValue END AS RankingGradeValue  
+    --,TermAverage + ExamAverage  
+  
+       
+  FROM #Transform_factStudentTrackingTemp  
+  
+  --DROP TABLE #StudentTrackingTemp  
+  
+  
+  
+  
+  
+  
+  
+    
+  
+ CREATE TABLE #StudentAverageMarksTemp (DETL_FileTermDateSurrogateKey INT, DETL_StudentSurrogateKey INT, DETL_ClassSurrogateKey INT, Term INT, TermAverage DECIMAL (8,4), ExamAverage DECIMAL (8,4))  
+  
+ INSERT INTO #StudentAverageMarksTemp  
+  
+  
+ select   
+ fsa.DETL_FileTermDateSurrogateKey,  
+ fsa.DETL_StudentSurrogateKey, fsa.DETL_ClassSurrogateKey,  
+ CONVERT(INT,RIGHT(dat.AssessmentTerm,1)),  
+  AVG(fsa.ResultValue) TermAverage  
+ ,0 AS ExamAverage  
+  
+ from   
+ [DDS].[factStudentAssessment] fsa    
+  
+ INNER JOIN  
+ [DDS].[dimAssessmentType] dat ON fsa.DETL_AssessmentTypeSurrogateKey = dat.DETL_AssessmentTypeSurrogateKey left join  
+ stage.Transform_factStudentTracking tfst on fsa.DETL_StudentSurrogateKey = tfst.DETL_StudentSurrogateKey  
+ and fsa.DETL_ClassSurrogateKey = tfst.DETL_ClassSurrogateKey and tfst.DETL_AssessmentTypeSurrogateKey = fsa.DETL_AssessmentTypeSurrogateKey  
+ AND fsa.DETL_FileTermDateSurrogateKey = tfst.DETL_FileTermDateSurrogateKey  
+  
+ --where fst.StudentID IN (377574, 57030) and ClassCode IN ( '11.ENG.Nc', '11.CHE.IGa')  
+ where   
+ --fsa.DETL_StudentSurrogateKey IN (3656) and fsa.DETL_ClassSurrogateKey =  402   --IN ( '11.CHE.IGa')  
+ --and   
+ --tfst.NormalYearLevel IN (11, 12, 13) AND  
+ AssessmentAbbrev2 IN ('Raw %', 'Grade') AND dat.AssessmentCategoryName NOT LIKE '%EXAM%' AND CONVERT(INT,RIGHT(dat.AssessmentTerm,1)) IN (1, 2, 3, 4)  
+ and fsa.SchoolAssessmentResultText NOT IN ('','ABS','NA','N/A','AC','abs')  
+ group by fsa.DETL_FileTermDateSurrogateKey, fsa.DETL_StudentSurrogateKey, fsa.DETL_ClassSurrogateKey,  
+  
+ dat.AssessmentTerm  
+ --,  
+   
+ --dat.AssessmentCategoryName  
+ --order by dat.AssessmentTerm  
+  
+ union  
+  
+ select --AssessmentAbbrev2,  
+ fsa.DETL_FileTermDateSurrogateKey,  
+ fsa.DETL_StudentSurrogateKey, fsa.DETL_ClassSurrogateKey,  
+  
+ CONVERT(INT,RIGHT(dat.AssessmentTerm,1)),  
+   
+ ----dat.AssessmentCategoryName,   
+ --MAX(CASE WHEN dat.AssessmentCategoryName LIKE '%EXAM%' THEN fsa.ResultValue *2.5 ELSE 0 END) +   
+ --AVG(CASE WHEN dat.AssessmentCategoryName NOT LIKE '%EXAM%' THEN fsa.ResultValue ELSE 0 END)   
+ 0 TermAverage  
+ ,AVG(fsa.ResultValue) AS ExamAverage  
+  
+  
+  
+ from   
+ [DDS].[factStudentAssessment] fsa    
+ --fst.DETL_StudentSurrogateKey = fsa.DETL_StudentSurrogateKey --AND   
+ --fst.DETL_AssessmentDateSurrogateKey = fsa.DETL_AssessmentDateSurrogateKey   
+ INNER JOIN  
+ [DDS].[dimAssessmentType] dat ON fsa.DETL_AssessmentTypeSurrogateKey = dat.DETL_AssessmentTypeSurrogateKey left join  
+ stage.Transform_factStudentTracking tfst on fsa.DETL_StudentSurrogateKey = tfst.DETL_StudentSurrogateKey  
+ and fsa.DETL_ClassSurrogateKey = tfst.DETL_ClassSurrogateKey and tfst.DETL_AssessmentTypeSurrogateKey = fsa.DETL_AssessmentTypeSurrogateKey  
+  
+ --where fst.StudentID IN (377574, 57030) and ClassCode IN ( '11.ENG.Nc', '11.CHE.IGa')  
+ where   
+ --fsa.DETL_StudentSurrogateKey IN (3656) and fsa.DETL_ClassSurrogateKey =  402   --IN ( '11.CHE.IGa')  
+ --and   
+ --tfst.NormalYearLevel IN (11, 12, 13) AND  
+ AssessmentAbbrev2 IN ('Raw %', 'Grade') AND dat.AssessmentCategoryName LIKE '%EXAM%' AND CONVERT(INT,RIGHT(dat.AssessmentTerm,1)) IN (1, 2, 3, 4)  
+ and fsa.SchoolAssessmentResultText NOT IN ('','ABS','NA','N/A','AC','abs')  
+  
+ group by fsa.DETL_FileTermDateSurrogateKey, fsa.DETL_StudentSurrogateKey, fsa.DETL_ClassSurrogateKey,  
+  
+ dat.AssessmentTerm  
+ --,  
+   
+ --dat.AssessmentCategoryName  
+ --order by dat.AssessmentTerm  
+  
+  
+ UNION  
+  
+  
+--CREATE TABLE #StudentAverageMarksNCEATemp (DETL_StudentSurrogateKey INT, DETL_ClassSurrogateKey INT, Term INT, TermAverage DECIMAL (8,4), ExamAverage DECIMAL (8,4))  
+  
+--INSERT INTO #StudentAverageMarksNCEATemp  
+     
+   SELECT   
+   sa.DETL_FileTermDateSurrogateKey,  
+   ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey,  
+   ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+      ,CONVERT(INT,RIGHT(a.AssessmentTerm,1)) AS Term  
+     
+   ,TermAverage = AVG(CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0) ELSE 0 END)  
+   ,ExamAverage = 0  
+   --,a.AssessmentCategoryName  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] s   
+  ON s.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+  
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+    
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 1', 'Term 2')  
+    AND a.AssessmentCategoryName NOT LIKE '%EXAM%'  
+      --AND STUDENTID = 377574 AND ClassCode = '11.ENG.Nc'  
+  
+  GROUP BY   
+   sa.DETL_FileTermDateSurrogateKey,  
+   sa.DETL_StudentSurrogateKey  
+    
+   ,sa.DETL_ClassSurrogateKey  
+   ,a.AssessmentTerm  
+   --,a.AssessmentCategoryName  
+  
+   UNION  
+  
+  
+  
+      SELECT   
+      sa.DETL_FileTermDateSurrogateKey,  
+ ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey,  
+ ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+    ,CONVERT(INT,RIGHT(a.AssessmentTerm,1)) AS Term  
+     
+   ,TermAverage = 0  
+   ,ExamAverage = AVG(CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0) ELSE 0 END)   
+   --,a.AssessmentCategoryName  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] s   
+  ON s.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+  
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+    
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 1', 'Term 2')  
+    AND a.AssessmentCategoryName LIKE '%EXAM%'  
+      --AND STUDENTID = 377574 AND ClassCode = '11.ENG.Nc'  
+  
+  GROUP BY   
+   sa.DETL_FileTermDateSurrogateKey,  
+   sa.DETL_StudentSurrogateKey  
+    
+   ,sa.DETL_ClassSurrogateKey  
+  
+   ,a.AssessmentTerm  
+  
+   UNION  
+  
+   SELECT   
+   sa.DETL_FileTermDateSurrogateKey,  
+ ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey,  
+ ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+    ,3 AS Term  
+     
+   ,TermAverage = AVG(CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0) ELSE 0 END)  
+   ,ExamAverage = 0  
+   --,a.AssessmentCategoryName  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] s   
+  ON s.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+  
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+    
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+   
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 3', 'Term 4')  
+    AND a.AssessmentCategoryName NOT LIKE '%EXAM%'  
+      --AND STUDENTID = 377574 AND ClassCode = '11.ENG.Nc'  
+  
+  GROUP BY   
+     sa.DETL_FileTermDateSurrogateKey,  
+   sa.DETL_StudentSurrogateKey  
+    
+   ,sa.DETL_ClassSurrogateKey  
+  
+  
+   UNION  
+  
+      SELECT   
+      sa.DETL_FileTermDateSurrogateKey,  
+ ISNULL(sa.DETL_StudentSurrogateKey,-1) AS DETL_StudentSurrogateKey,  
+ ISNULL(sa.DETL_ClassSurrogateKey,-1) AS DETL_ClassSurrogateKey  
+    ,3 AS Term  
+     
+   ,TermAverage = 0  
+   ,ExamAverage = AVG(CASE WHEN g.GradeType IN ('OGNCEA','NCEAAS') THEN   
+        ISNULL(g.NCEAGradeValue,0) ELSE 0 END)   
+   --,a.AssessmentCategoryName  
+  
+  FROM [DDS].[factStudentAssessment] sa   
+  
+  JOIN  [DDS].[dimStudent] s   
+  ON s.DETL_StudentSurrogateKey = sa.[DETL_StudentSurrogateKey]  
+  
+  JOIN  [DDS].[dimClass] cl    
+  ON cl.DETL_ClassSurrogateKey = sa.DETL_ClassSurrogateKey  
+      
+    
+  JOIN [DDS].[dimFileType] ft  
+  ON ft.[DETL_FileTypeSurrogateKey] = sa.DETL_FileTypeSurrogateKey  
+             
+  
+  LEFT outer JOIN [DDS].[dimGrade] g     
+  ON g.DETL_GradeSurrogateKey = sa.DETL_GradeSurrogateKey  
+  
+     
+   
+     
+  JOIN  [DDS].[dimAssessmentType] a  
+  ON a.DETL_AssessmentTypeSurrogateKey = sa.DETL_AssessmentTypeSurrogateKey  
+  
+  
+  
+    
+  WHERE  ft.[FileTypeCode] = 'LEARN'  
+     and g.[GradeType] IN ('CAM', 'OGNCEA', 'NCEAAS')  
+    and a.AssessmentSubCategoryName = 'School Assessment' and a.AssessmentTerm IN ('Term 3', 'Term 4')  
+    AND a.AssessmentCategoryName LIKE '%EXAM%'  
+      --AND STUDENTID = 377574 AND ClassCode = '11.ENG.Nc'  
+  
+  GROUP BY   
+  sa.DETL_FileTermDateSurrogateKey,  
+   sa.DETL_StudentSurrogateKey  
+    
+   ,sa.DETL_ClassSurrogateKey  
+  
+  
+  
+    
+  
+    
+  
+  
+  
+  
+  
+  
+--CREATE TABLE #StudentAverageMarks (DETL_StudentSurrogateKey INT, DETL_ClassSurrogateKey INT, Term INT, ClassRankingValue DECIMAL (8,4))  
+CREATE TABLE #StudentAverageMarks (DETL_FileTermDateSurrogateKey INT, DETL_StudentSurrogateKey INT, DETL_ClassSurrogateKey INT, Term INT, TermAverage DECIMAL (8,4), ExamAverage DECIMAL (8,4))  
+  
+INSERT INTO #StudentAverageMarks  
+  
+SELECT DETL_FileTermDateSurrogateKey, DETL_StudentSurrogateKey, DETL_ClassSurrogateKey, Term , SUM(TermAverage), SUM(ExamAverage)   
+FROM #StudentAverageMarksTemp  
+GROUP BY DETL_FileTermDateSurrogateKey, DETL_StudentSurrogateKey, DETL_ClassSurrogateKey, Term  
+--UNION  
+-- SELECT   
+--   DETL_StudentSurrogateKey,   
+--   DETL_ClassSurrogateKey,   
+--   Term,   
+--   SUM(TermAverage) + SUM(ExamAverage) ClassRankingValue  
+--   FROM #StudentAverageMarksNCEATemp  
+  
+--   GROUP BY DETL_StudentSurrogateKey,   
+--   DETL_ClassSurrogateKey,   
+--   Term  
+  
+  
+  
+  
+UPDATE stage.Transform_factStudentTracking  
+--SET stage.Transform_factStudentTracking.ClassRankingValue = #StudentAverageMarks.ClassRankingValue   
+SET stage.Transform_factStudentTracking.TermAverage = #StudentAverageMarks.TermAverage,  
+ stage.Transform_factStudentTracking.ExamAverage = #StudentAverageMarks.ExamAverage    
+FROM #StudentAverageMarks  
+WHERE #StudentAverageMarks.DETL_StudentSurrogateKey = stage.Transform_factStudentTracking.DETL_StudentSurrogateKey AND    
+#StudentAverageMarks.DETL_ClassSurrogateKey = stage.Transform_factStudentTracking.DETL_ClassSurrogateKey AND   
+#StudentAverageMarks.Term = stage.Transform_factStudentTracking.Term AND  
+#StudentAverageMarks.DETL_FileTermDateSurrogateKey = stage.Transform_factStudentTracking.DETL_FileTermDateSurrogateKey  
+  
+  
+  
+  
+DROP TABLE #StudentAverageMarks  
+  
+  
+    END TRY  
+  
+  BEGIN CATCH  
+  
+  
+ --  Raise error message  
+  
+ SET  @ErrorMsg  = ERROR_MESSAGE();  
+  
+ THROW 51000, @ErrorMsg, 1;  
+  
+  END CATCH
